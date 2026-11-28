@@ -21,9 +21,10 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByRole("heading", { level: 1, name: "Method & Evidence" })).toBeVisible();
       await expect(page.getByRole("main")).toContainText("keyword matches to external Federal Register rules");
       await expect(page.getByRole("region", { name: "How reliable are change claims?" })).toContainText("6 of 12");
-      // the two static links of the copy open elsewhere and are safe; the one other link is the route link to Freshness (R27)
+      // the three static links of the copy (plan, review, the M2 search spec) open elsewhere and are safe; the one other link is the route link to Freshness (R27)
       const external = page.getByRole("main").locator('a[target="_blank"]');
-      await expect(external).toHaveCount(2);
+      await expect(external).toHaveCount(3);
+      await expect(page.getByRole("region", { name: "Finding the passages" }).getByRole("link", { name: "spec" })).toHaveAttribute("href", /\/docs\/specs\/m2-search\.md$/);
       for (const link of await external.all()) {
         await expect(link).toHaveAttribute("rel", "noopener noreferrer");
       }
