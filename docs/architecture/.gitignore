@@ -1,0 +1,7 @@
+# Archify delivery receipts and review folders carry local absolute paths: keep them local (public repo).
+*.delivery.json
+*.finalize.json
+*.finalize-summary.json
+*.browser-check.json
+candidate.v*.json
+review-*/

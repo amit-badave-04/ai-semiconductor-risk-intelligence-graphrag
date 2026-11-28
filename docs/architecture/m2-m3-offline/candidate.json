@@ -1,0 +1,944 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "SemiGraph answer path: search and deep agent",
+  "output": "docs/architecture/m2-m3-offline/semigraph-m2-m3-offline.html",
+  "quality_profile": "showcase",
+  "repository": {
+   "url": "https://github.com/amit-badave-04/ai-semiconductor-risk-intelligence-graphrag.git",
+   "provider": "github",
+   "revision": "98e50d9d7847d41ab7cafee488bb1dfd3ec3c3b5"
+  }
+ },
+ "components": [
+  {
+   "id": "visitor",
+   "type": "external",
+   "label": "Visitor",
+   "sublabel": "public internet",
+   "pos": [
+    30,
+    500
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "web/src/routes.tsx",
+     "line": 12,
+     "end_line": 18
+    },
+    {
+     "path": "web/src/lib/turnstile.ts",
+     "line": 10
+    }
+   ]
+  },
+  {
+   "id": "web",
+   "type": "frontend",
+   "label": "React web app",
+   "sublabel": "Ask, Company, Workspace",
+   "pos": [
+    30,
+    370
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "web/src/routes.tsx",
+     "line": 12,
+     "end_line": 18
+    },
+    {
+     "path": "web/src/lib/sse.ts",
+     "line": 13
+    },
+    {
+     "path": "web/src/lib/turnstile.ts",
+     "line": 1,
+     "end_line": 30
+    }
+   ]
+  },
+  {
+   "id": "turnstile",
+   "type": "external",
+   "label": "Turnstile",
+   "sublabel": "Cloudflare bot check",
+   "pos": [
+    30,
+    40
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/serve/guard.py",
+     "line": 266,
+     "end_line": 301
+    }
+   ]
+  },
+  {
+   "id": "guards",
+   "type": "security",
+   "label": "Ask guards",
+   "sublabel": "Turnstile, windows",
+   "pos": [
+    235,
+    40
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/serve/routes.py",
+     "line": 355,
+     "end_line": 371
+    },
+    {
+     "path": "src/semigraph/serve/guard.py",
+     "line": 43,
+     "end_line": 80
+    },
+    {
+     "path": "src/semigraph/serve/guard.py",
+     "line": 266,
+     "end_line": 301
+    }
+   ]
+  },
+  {
+   "id": "cache",
+   "type": "backend",
+   "label": "Answer cache",
+   "sublabel": "replay + 55 examples",
+   "pos": [
+    440,
+    40
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/serve/store.py",
+     "line": 229,
+     "end_line": 248
+    },
+    {
+     "path": "src/semigraph/serve/main.py",
+     "line": 218,
+     "end_line": 240
+    }
+   ],
+   "tag": "seeded at boot"
+  },
+  {
+   "id": "state",
+   "type": "security",
+   "label": "Paid-ask state",
+   "sublabel": "kill, caps, leases",
+   "pos": [
+    440,
+    150
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/serve/routes.py",
+     "line": 497,
+     "end_line": 522
+    },
+    {
+     "path": "src/semigraph/serve/state/backend.py",
+     "line": 83,
+     "end_line": 85
+    },
+    {
+     "path": "src/semigraph/serve/state/maintenance.py",
+     "line": 1,
+     "end_line": 8
+    }
+   ]
+  },
+  {
+   "id": "api",
+   "type": "backend",
+   "label": "FastAPI app",
+   "sublabel": "routes + SSE stream",
+   "pos": [
+    235,
+    200
+   ],
+   "size": [
+    120,
+    400
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/serve/main.py",
+     "line": 457,
+     "end_line": 475
+    },
+    {
+     "path": "src/semigraph/serve/routes.py",
+     "line": 324,
+     "end_line": 375
+    },
+    {
+     "path": "src/semigraph/serve/stream_runtime.py",
+     "line": 271,
+     "end_line": 283
+    }
+   ]
+  },
+  {
+   "id": "agent",
+   "type": "backend",
+   "label": "Deep agent",
+   "sublabel": "plan, tools loop",
+   "pos": [
+    440,
+    260
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/agent/graph.py",
+     "line": 233,
+     "end_line": 244
+    },
+    {
+     "path": "src/semigraph/agent/tools.py",
+     "line": 42,
+     "end_line": 44
+    },
+    {
+     "path": "src/semigraph/agent/merge.py",
+     "line": 173,
+     "end_line": 181
+    }
+   ],
+   "tag": "AGENT_ENABLED"
+  },
+  {
+   "id": "stream",
+   "type": "backend",
+   "label": "Answer stream",
+   "sublabel": "embed, retrieve, write",
+   "pos": [
+    440,
+    370
+   ],
+   "size": [
+    120,
+    180
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/retrieval/answerer_async.py",
+     "line": 490,
+     "end_line": 500
+    },
+    {
+     "path": "src/semigraph/retrieval/answerer.py",
+     "line": 134,
+     "end_line": 144
+    },
+    {
+     "path": "src/semigraph/retrieval/answerer_async.py",
+     "line": 451,
+     "end_line": 483
+    }
+   ],
+   "tag": "rules=system msg"
+  },
+  {
+   "id": "embedder",
+   "type": "backend",
+   "label": "Embedder",
+   "sublabel": "Qwen3, asks+uploads",
+   "pos": [
+    645,
+    370
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/embeddings_onnx.py",
+     "line": 107,
+     "end_line": 170
+    },
+    {
+     "path": "fly.toml",
+     "line": 27,
+     "end_line": 28
+    },
+    {
+     "path": "src/semigraph/uploads/embed_queue.py",
+     "line": 394
+    }
+   ]
+  },
+  {
+   "id": "kwindex",
+   "type": "backend",
+   "label": "Keyword index",
+   "sublabel": "bm25s, built at boot",
+   "pos": [
+    645,
+    480
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/retrieval/keyword.py",
+     "line": 169,
+     "end_line": 190
+    },
+    {
+     "path": "src/semigraph/serve/main.py",
+     "line": 200,
+     "end_line": 214
+    }
+   ],
+   "tag": "dec 010"
+  },
+  {
+   "id": "openai",
+   "type": "external",
+   "label": "GPT-6 Luna",
+   "sublabel": "draft + planner",
+   "pos": [
+    645,
+    590
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "fly.toml",
+     "line": 34,
+     "end_line": 35
+    },
+    {
+     "path": "src/semigraph/config.py",
+     "line": 313
+    }
+   ]
+  },
+  {
+   "id": "anthropic",
+   "type": "external",
+   "label": "Claude Sonnet 5",
+   "sublabel": "escalation writer",
+   "pos": [
+    645,
+    700
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "fly.toml",
+     "line": 34,
+     "end_line": 35
+    },
+    {
+     "path": "src/semigraph/retrieval/answerer_async.py",
+     "line": 476,
+     "end_line": 483
+    }
+   ]
+  },
+  {
+   "id": "retrieval",
+   "type": "backend",
+   "label": "Retrieval",
+   "sublabel": "anchors, graph legs",
+   "pos": [
+    850,
+    370
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/retrieval/retriever.py",
+     "line": 932,
+     "end_line": 960
+    }
+   ]
+  },
+  {
+   "id": "fusion",
+   "type": "backend",
+   "label": "Fused legs + RRF",
+   "sublabel": "mention filer period",
+   "pos": [
+    850,
+    480
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/retrieval/fusion.py",
+     "line": 28,
+     "end_line": 47
+    },
+    {
+     "path": "src/semigraph/retrieval/fusion.py",
+     "line": 145,
+     "end_line": 157
+    },
+    {
+     "path": "src/semigraph/retrieval/retriever.py",
+     "line": 904,
+     "end_line": 929
+    }
+   ],
+   "tag": "dec 010, 011"
+  },
+  {
+   "id": "rerank",
+   "type": "backend",
+   "label": "MiniLM rerank",
+   "sublabel": "192 tok, 25, 1.8 s",
+   "pos": [
+    850,
+    590
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/retrieval/fusion.py",
+     "line": 21,
+     "end_line": 24
+    },
+    {
+     "path": "src/semigraph/retrieval/retriever.py",
+     "line": 855,
+     "end_line": 895
+    },
+    {
+     "path": "src/semigraph/retrieval/rerank.py",
+     "line": 97,
+     "end_line": 106
+    }
+   ],
+   "tag": "dec 012"
+  },
+  {
+   "id": "verify",
+   "type": "security",
+   "label": "Answer checks",
+   "sublabel": "verify.py",
+   "pos": [
+    440,
+    610
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/retrieval/verify.py",
+     "line": 506,
+     "end_line": 541
+    },
+    {
+     "path": "src/semigraph/retrieval/answerer_async.py",
+     "line": 451,
+     "end_line": 483
+    }
+   ]
+  },
+  {
+   "id": "uploads",
+   "type": "backend",
+   "label": "Upload workspaces",
+   "sublabel": "gate, sandbox parse",
+   "pos": [
+    235,
+    700
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/serve/workspace_routes.py",
+     "line": 442,
+     "end_line": 474
+    },
+    {
+     "path": "src/semigraph/uploads/parse.py",
+     "line": 1,
+     "end_line": 11
+    },
+    {
+     "path": "src/semigraph/uploads/jobs.py",
+     "line": 620,
+     "end_line": 624
+    }
+   ],
+   "tag": "dec 009"
+  },
+  {
+   "id": "embedq",
+   "type": "messagebus",
+   "label": "Embed queue",
+   "sublabel": "embed_charged_day",
+   "pos": [
+    235,
+    810
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/uploads/embed_queue.py",
+     "line": 113,
+     "end_line": 127
+    },
+    {
+     "path": "src/semigraph/uploads/embed_queue.py",
+     "line": 251,
+     "end_line": 262
+    },
+    {
+     "path": "src/semigraph/uploads/repo.py",
+     "line": 538,
+     "end_line": 540
+    }
+   ],
+   "tag": "dec 009"
+  },
+  {
+   "id": "wsindex",
+   "type": "backend",
+   "label": "Workspace index",
+   "sublabel": "bm25s per workspace",
+   "pos": [
+    30,
+    700
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/uploads/keyword_index.py",
+     "line": 1,
+     "end_line": 13
+    },
+    {
+     "path": "src/semigraph/retrieval/workspace.py",
+     "line": 200,
+     "end_line": 238
+    }
+   ],
+   "tag": "dec 010"
+  },
+  {
+   "id": "neo4j",
+   "type": "database",
+   "label": "Neo4j graph",
+   "sublabel": "filings, XBRL, risk",
+   "pos": [
+    1040,
+    40
+   ],
+   "size": [
+    120,
+    830
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/artifacts/schema.cypher",
+     "line": 1,
+     "end_line": 25
+    },
+    {
+     "path": "src/semigraph/artifacts/schema.cypher",
+     "line": 59,
+     "end_line": 65
+    },
+    {
+     "path": "deploy/neo4j/fly.toml",
+     "line": 1,
+     "end_line": 8
+    }
+   ]
+  },
+  {
+   "id": "ingest",
+   "type": "backend",
+   "label": "Offline ingestion",
+   "sublabel": "EDGAR, XBRL, Fed Reg",
+   "pos": [
+    1040,
+    920
+   ],
+   "size": [
+    120,
+    60
+   ],
+   "sources": [
+    {
+     "path": "src/semigraph/cli.py",
+     "line": 45,
+     "end_line": 88
+    },
+    {
+     "path": "src/semigraph/ingestion/__init__.py",
+     "line": 1,
+     "end_line": 13
+    },
+    {
+     "path": "src/semigraph/graph/loaders.py",
+     "line": 1,
+     "end_line": 20
+    }
+   ],
+   "tag": "not served"
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "Public internet",
+   "wraps": [
+    "visitor",
+    "web"
+   ]
+  },
+  {
+   "kind": "region",
+   "label": "External LLM providers",
+   "wraps": [
+    "openai",
+    "anthropic"
+   ]
+  },
+  {
+   "kind": "region",
+   "label": "Neo4j app (Fly, private network)",
+   "wraps": [
+    "neo4j"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "visitor-web",
+   "from": "visitor",
+   "to": "web",
+   "label": "HTTPS"
+  },
+  {
+   "id": "web-api",
+   "from": "web",
+   "to": "api",
+   "label": "ask (SSE)",
+   "variant": "emphasis"
+  },
+  {
+   "id": "api-web",
+   "from": "api",
+   "to": "web",
+   "label": "SSE answer",
+   "variant": "emphasis"
+  },
+  {
+   "id": "api-guards",
+   "from": "api",
+   "to": "guards",
+   "label": "each ask",
+   "variant": "security"
+  },
+  {
+   "id": "guards-turnstile",
+   "from": "guards",
+   "to": "turnstile",
+   "label": "verify",
+   "variant": "security"
+  },
+  {
+   "id": "api-cache",
+   "from": "api",
+   "to": "cache",
+   "label": "cache read"
+  },
+  {
+   "id": "cache-neo4j",
+   "from": "cache",
+   "to": "neo4j",
+   "label": "SvcAnswer"
+  },
+  {
+   "id": "api-state",
+   "from": "api",
+   "to": "state",
+   "label": "kill, lease",
+   "variant": "security"
+  },
+  {
+   "id": "state-neo4j",
+   "from": "state",
+   "to": "neo4j",
+   "label": "ledger rows"
+  },
+  {
+   "id": "api-agent",
+   "from": "api",
+   "to": "agent",
+   "label": "agent ask",
+   "variant": "dashed"
+  },
+  {
+   "id": "api-stream",
+   "from": "api",
+   "to": "stream",
+   "label": "hybrid ask",
+   "variant": "emphasis"
+  },
+  {
+   "id": "stream-api",
+   "from": "stream",
+   "to": "api",
+   "label": "SSE events"
+  },
+  {
+   "id": "agent-stream",
+   "from": "agent",
+   "to": "stream",
+   "label": "writer ctx"
+  },
+  {
+   "id": "agent-retrieval",
+   "from": "agent",
+   "to": "retrieval",
+   "label": "prefetch"
+  },
+  {
+   "id": "agent-neo4j",
+   "from": "agent",
+   "to": "neo4j",
+   "label": "tool Cypher"
+  },
+  {
+   "id": "agent-openai",
+   "from": "agent",
+   "to": "openai",
+   "label": "planner",
+   "variant": "dashed"
+  },
+  {
+   "id": "stream-embedder",
+   "from": "stream",
+   "to": "embedder",
+   "label": "embed once"
+  },
+  {
+   "id": "stream-retrieval",
+   "from": "stream",
+   "to": "retrieval",
+   "label": "query vec"
+  },
+  {
+   "id": "retrieval-stream",
+   "from": "retrieval",
+   "to": "stream",
+   "label": "excerpts + graph context"
+  },
+  {
+   "id": "stream-openai",
+   "from": "stream",
+   "to": "openai",
+   "label": "draft",
+   "variant": "emphasis"
+  },
+  {
+   "id": "stream-verify",
+   "from": "stream",
+   "to": "verify",
+   "label": "draft text"
+  },
+  {
+   "id": "stream-anthropic",
+   "from": "stream",
+   "to": "anthropic",
+   "label": "escalate on reject",
+   "variant": "dashed"
+  },
+  {
+   "id": "retrieval-fusion",
+   "from": "retrieval",
+   "to": "fusion",
+   "label": "fused legs"
+  },
+  {
+   "id": "kwindex-fusion",
+   "from": "kwindex",
+   "to": "fusion",
+   "label": "bm25s legs"
+  },
+  {
+   "id": "fusion-rerank",
+   "from": "fusion",
+   "to": "rerank",
+   "label": "<=25 pairs"
+  },
+  {
+   "id": "retrieval-neo4j",
+   "from": "retrieval",
+   "to": "neo4j",
+   "label": "Cypher + ANN"
+  },
+  {
+   "id": "api-uploads",
+   "from": "api",
+   "to": "uploads",
+   "label": "upload ask"
+  },
+  {
+   "id": "uploads-stream",
+   "from": "uploads",
+   "to": "stream",
+   "label": "doc ask"
+  },
+  {
+   "id": "uploads-embedq",
+   "from": "uploads",
+   "to": "embedq",
+   "label": "embed job"
+  },
+  {
+   "id": "neo4j-wsindex",
+   "from": "neo4j",
+   "to": "wsindex",
+   "label": "built on demand"
+  },
+  {
+   "id": "wsindex-uploads",
+   "from": "wsindex",
+   "to": "uploads",
+   "label": "keyword legs"
+  },
+  {
+   "id": "uploads-neo4j",
+   "from": "uploads",
+   "to": "neo4j",
+   "label": "versions, chunk text"
+  },
+  {
+   "id": "embedq-embedder",
+   "from": "embedq",
+   "to": "embedder",
+   "label": "passage vectors"
+  },
+  {
+   "id": "web-turnstile",
+   "from": "web",
+   "to": "turnstile",
+   "label": "widget"
+  },
+  {
+   "id": "embedq-neo4j",
+   "from": "embedq",
+   "to": "neo4j",
+   "label": "chunk vectors only"
+  },
+  {
+   "id": "ingest-neo4j",
+   "from": "ingest",
+   "to": "neo4j",
+   "label": "offline load",
+   "variant": "dashed"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Search decisions (M2)",
+   "items": [
+    "Decision 010: bm25s keyword legs in process, hybrid RRF fused into the existing 8 excerpt slots, one embedding per query",
+    "Decision 011: every leg keeps only current passages (is_current, a pre-filter before top-k and RRF)",
+    "Decision 012: MiniLM cross-encoder at 192 tokens, 25 candidates, 1.8 s per-request guard, 1 thread; live as release v30 after R24 passed",
+    "Decision 009: uploads accept SEC-size files; whole text is keyword-searchable at once, embedding is queued by section",
+    "Decision 006: the M2 deferral that shaped the build order"
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "Deep agent (M3)",
+   "items": [
+    "AGENT_ENABLED is true in production (release v31, owner waiver OD8)",
+    "Planner calls GPT-6 Luna for tool calls only: 4 tool calls, 3 model calls, 25 s budget, then the plain retrieval answers",
+    "Context parity: agent_writer_context renders the same context as the fixed path unless it passes the size allowance",
+    "Answer rules go to the writer as a system message on SEC and agent asks (workspace asks keep the template as one user message); the Claude Sonnet 5 escalation honours them"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Trust boundaries",
+   "items": [
+    "Public internet: the browser. Turnstile is a separate Cloudflare service; every paid ask passes the guards first, and a cache hit is served after the free window without Turnstile",
+    "The app: FastAPI on Fly, one machine; paid caps, leases and the kill switch gate every LLM call",
+    "External LLM providers: the question, rules and retrieved context leave the app, plus uploaded document excerpts (workspace asks) and tool results (planner)",
+    "Database: Neo4j in its own Fly app, reachable only over the private network; Svc and User labels hold service and upload state"
+   ]
+  },
+  {
+   "dot": "slate",
+   "title": "Not drawn",
+   "items": [
+    "Freshness monitor, dossier routes, tracing and the legacy page are omitted from this answer-path view",
+    "Offline ingestion is one collapsed node; test, eval and benchmark tooling is left out"
+   ]
+  }
+ ]
+}

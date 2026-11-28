@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "semigraph Online Deployment (release v31)",
+    "output": "docs/architecture/m2-m3-online/m2-m3-online.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/amit-badave-04/ai-semiconductor-risk-intelligence-graphrag.git",
+      "provider": "github",
+      "revision": "98e50d9d7847d41ab7cafee488bb1dfd3ec3c3b5"
+    }
+  },
+  "components": [
+    { "id": "browser", "type": "external", "label": "Browser", "sublabel": "SPA at / (UI_V2)", "pos": [40, 300], "size": [122, 60],
+      "sources": [ { "path": "fly.toml", "line": 52, "end_line": 57, "label": "UI_V2 flags" }, { "path": "Dockerfile", "line": 130, "label": "built app copied in" } ] },
+    { "id": "edge", "type": "cloud", "label": "Fly edge proxy", "sublabel": "TLS, force_https", "pos": [230, 300], "size": [126, 60],
+      "sources": [ { "path": "fly.toml", "line": 71, "end_line": 80, "label": "http_service" }, { "path": "fly.toml", "line": 36, "end_line": 37, "label": "fly-client-ip" } ] },
+    { "id": "app", "type": "backend", "label": "semigraph app", "sublabel": "1 x shared-cpu-2x, 4 GB, sin", "pos": [450, 300], "size": [180, 64],
+      "sources": [ { "path": "fly.toml", "line": 82, "end_line": 95, "label": "vm, health check" }, { "path": "Dockerfile", "line": 82, "end_line": 160, "label": "runtime stage, user app" }, { "path": "fly.toml", "line": 25, "end_line": 69, "label": "flags in [env]" } ] },
+    { "id": "neo4j", "type": "database", "label": "semigraph-neo4j", "sublabel": "Neo4j 2026.07, 1 GB", "pos": [770, 300], "size": [140, 62],
+      "sources": [ { "path": "deploy/neo4j/fly.toml", "line": 1, "end_line": 47, "label": "app, vm, bolt check" }, { "path": "deploy/neo4j/Dockerfile", "line": 4, "label": "official image + seed" } ] },
+    { "id": "volume", "type": "database", "label": "neo4j_data", "sublabel": "volume /data", "pos": [1010, 300], "size": [120, 62],
+      "sources": [ { "path": "deploy/neo4j/fly.toml", "line": 33, "end_line": 35, "label": "mount" }, { "path": "deploy/neo4j/restore-and-start.sh", "line": 13, "end_line": 24, "label": "seed or restore" } ] },
+    { "id": "turnstile", "type": "security", "label": "Cloudflare Turnstile", "sublabel": "siteverify", "pos": [250, 110], "size": [140, 60],
+      "sources": [ { "path": "src/semigraph/serve/guard.py", "line": 29, "label": "verify URL" }, { "path": "src/semigraph/serve/guard.py", "line": 295, "end_line": 298, "label": "POST siteverify" }, { "path": "fly.toml", "line": 38, "end_line": 40, "label": "required, fail closed" } ] },
+    { "id": "llm", "type": "external", "label": "LLM providers", "sublabel": "OpenAI + Anthropic APIs", "pos": [470, 110], "size": [140, 60],
+      "sources": [ { "path": "fly.toml", "line": 31, "end_line": 35, "label": "answer, escalation" }, { "path": "src/semigraph/config.py", "line": 168, "end_line": 192, "label": "keys, api_base, models" } ] },
+    { "id": "sec", "type": "external", "label": "SEC EDGAR + Federal Register", "sublabel": "freshness poll", "pos": [690, 110], "size": [190, 60],
+      "sources": [ { "path": "src/semigraph/ingestion/freshness.py", "line": 45, "label": "EDGAR submissions URL" }, { "path": "src/semigraph/ingestion/federal_register.py", "line": 41, "label": "FR API URL" }, { "path": "fly.toml", "line": 48, "end_line": 50, "label": "FRESHNESS_ENABLED" } ] },
+    { "id": "dev", "type": "external", "label": "Operator", "sublabel": "flyctl deploy --remote-only", "pos": [40, 520], "size": [150, 60],
+      "sources": [ { "path": "docs/RUNBOOK.md", "line": 22, "end_line": 27, "label": "START sequence" } ] },
+    { "id": "builder", "type": "cloud", "label": "Fly remote builder", "sublabel": "Dockerfile, 3 stages", "pos": [260, 520], "size": [140, 60],
+      "sources": [ { "path": "Dockerfile", "line": 28, "label": "model stage" }, { "path": "Dockerfile", "line": 70, "label": "web stage" }, { "path": "Dockerfile", "line": 82, "label": "runtime stage" } ] },
+    { "id": "hf", "type": "external", "label": "huggingface.co", "sublabel": "model files", "pos": [260, 690], "size": [140, 60],
+      "sources": [ { "path": "Dockerfile", "line": 58, "end_line": 64, "label": "reranker files, SHA-256 pinned" }, { "path": "Dockerfile", "line": 37, "label": "ONNX embedder export" } ] },
+    { "id": "registry", "type": "cloud", "label": "registry.fly.io", "sublabel": "image tags, rollback", "pos": [470, 520], "size": [140, 60],
+      "sources": [ { "path": "docs/RUNBOOK.md", "line": 139, "label": "rollback by image tag" } ] },
+    { "id": "secrets", "type": "security", "label": "Fly secrets", "sublabel": "names only", "pos": [640, 420], "size": [130, 60],
+      "sources": [ { "path": "scripts/push_fly_secrets.py", "line": 20, "end_line": 38, "label": "FLY_KEYS names, per app" }, { "path": "scripts/push_fly_secrets.py", "line": 37, "label": "semigraph-neo4j: NEO4J_AUTH" } ] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Fly.io machines, region sin", "wraps": ["app", "neo4j", "volume"], "pad": 20 },
+    { "kind": "security-group", "label": "private 6PN network", "wraps": ["app", "neo4j"], "pad": 14 }
+  ],
+  "connections": [
+    { "from": "browser", "to": "edge", "label": "HTTPS", "variant": "emphasis" },
+    { "from": "edge", "to": "app", "label": "HTTP :8080", "variant": "emphasis" },
+    { "from": "app", "to": "neo4j", "label": "bolt :7687 (6PN)", "variant": "emphasis" },
+    { "from": "neo4j", "to": "volume", "label": "mount /data" },
+    { "from": "browser", "to": "turnstile", "label": "widget, token", "variant": "dashed" },
+    { "from": "app", "to": "turnstile", "label": "siteverify", "variant": "security" },
+    { "from": "app", "to": "llm", "label": "answer + escalate" },
+    { "from": "app", "to": "sec", "label": "freshness poll", "variant": "dashed" },
+    { "from": "dev", "to": "builder", "label": "push source" },
+    { "from": "builder", "to": "registry", "label": "image" },
+    { "from": "registry", "to": "app", "label": "pull + run" },
+    { "from": "hf", "to": "builder", "label": "models, SHA-256 pinned" },
+    { "from": "registry", "to": "neo4j", "label": "pull + run, seed dump baked" },
+    { "from": "secrets", "to": "app", "label": "injected at boot", "variant": "security" },
+    { "from": "secrets", "to": "neo4j", "label": "NEO4J_AUTH", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Deployed flags (fly.toml, v31)", "items": ["RETRIEVAL_FUSION=true, RETRIEVAL_RERANK=minilm (M2, decision 012: 192 tokens, cap 25, 1.8 s guard)", "AGENT_ENABLED=true by owner waiver OD8 (m3-agent-fix.md, gate 13 of 15)", "Decision 011: current passages only in the fused legs"] },
+    { "dot": "emerald", "title": "Image and machine", "items": ["Model stage: fp32 Qwen3 embedder; MiniLM reranker fetched with pinned SHA-256", "Runtime: digest-pinned python:3.13-slim, hashed deps, non-root app user, read-only root-owned models", "Always-warm machine; SIGTERM drain, kill_timeout 300 s"] },
+    { "dot": "rose", "title": "Secrets (names only) and limits", "items": ["e.g. OPENAI_API_KEY, ANTHROPIC_API_KEY, NEO4J_PASSWORD, TURNSTILE_SECRET_KEY, SEC_USER_AGENT, ADMIN_TOKEN, IP_HASH_PEPPER (production refuses to start without it); semigraph-neo4j gets NEO4J_AUTH", "Upload caps come from code defaults, not fly.toml: 15 MiB (decision 009)", "Neo4j has no public service block: reachable only on 6PN"] }
+  ]
+}
