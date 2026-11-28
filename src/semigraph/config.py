@@ -69,13 +69,13 @@ PRODUCTION_MAX_KILL_SWITCH_STALE_S = 30
 PRODUCTION_UPLOAD_MIN_MEM_AVAILABLE_KB = (500_000, 2_000_000)
 # The upload embed ceiling (docs/specs/upload-embed-timeout.md requirement 5): at least this many seconds (a guard against a zero,
 # a near-zero value and a unit slip such as 35 meaning minutes; NOT a throttle margin, see the comment on the setting), and its
-# product with the daily upload count at most one day. The product counts the embed ceiling alone: parse and the last chunk add
-# about 160 s a job, which the one-at-a-time upload slot absorbs.
+# product with the daily embedding job count (upload_embed_jobs_per_day) at most one day. The product counts the embed ceiling
+# alone: the parse (before the queue) and the last chunk's overrun add a little on top, which is why the count is 23, not 24.
 PRODUCTION_MIN_UPLOAD_EMBED_TIMEOUT_S = 600
-# The worst embed rate measured on the shared-cpu-2x, in tokens a second (W1d, docs/v2/M5_DECISIONS.md 10.11). Production refuses an
-# upload cap ABOVE PRODUCTION_UPLOAD_CAP_UNCHECKED_TOKENS that the ceiling does not cover at this rate: refused when
-# upload_max_tokens > floor(upload_embed_timeout_s x 5.54) (an exact fraction, so the boundary is exact;
-# docs/specs/upload-cap-and-abort.md requirement 1, owner decision 2026-11-07).
+# The worst embed rate measured on the shared-cpu-2x, in tokens a second (W1d, docs/v2/M5_DECISIONS.md 10.11). Production refuses a
+# guaranteed-embed figure the ceiling does not cover at this rate: refused when
+# upload_guaranteed_embed_tokens > floor(upload_embed_timeout_s x 5.54) (an exact fraction, so the boundary is exact;
+# decision 009, which replaced the upload-token-cap rule of docs/specs/upload-cap-and-abort.md, now superseded).
 PRODUCTION_WORST_EMBED_TOKENS_PER_S = Fraction("5.54")
 # Keyword chunks per version (OD11, decision 009). PROVISIONAL: the measured maximum chunk count x 1.15 is fixed after the $0
 # re-measure; about 600 from 1,200-character chunks at 3.9-4.1 characters per token (160k tokens is about 530 chunks).
@@ -352,30 +352,27 @@ class Settings(BaseSettings):
     # cap's SIGKILL and this timeout race and a CPU-bound comparison reports a failure instead of a timeout; the margin covers
     # scheduling jitter and the kill itself, so the wall timeout fires first and the job reports ``comparison_timeout``.
     upload_compare_timeout_s: int = 110
-    # The embed loop's wall budget in seconds (env UPLOAD_EMBED_TIMEOUT_S; docs/specs/upload-embed-timeout.md, amended by
-    # docs/specs/upload-cap-and-abort.md). Checked after each chunk and only while chunks remain, from the start of the loop: a
-    # job that has embedded its last chunk is never failed. The ceiling is the fixed point and the cap is sized FROM it:
-    #   upload_max_tokens <= ceiling x worst measured rate = 2,100 s x 5.54 tokens/s = 11,634 tokens; the cap is 10,000
+    # The embed queue's wall budget per document, in seconds (env UPLOAD_EMBED_TIMEOUT_S; uploads/embed_queue.py, decision 009,
+    # docs/specs/upload-embed-timeout.md). Checked before each chunk, counted from the start of that document's embedding and
+    # without the time paused for another upload's parse: past it the job stops with ``timeout`` and its unfinished chunks stay
+    # keyword-only. The upload is NOT failed: the whole text up to upload_max_tokens is accepted and keyword-searchable. What is
+    # guaranteed is upload_guaranteed_embed_tokens, checked against this ceiling at the worst measured rate:
+    #   upload_guaranteed_embed_tokens <= ceiling x worst rate = 3,600 s x 5.54 tokens/s = 19,944 tokens; the figure is 19,900
     # 5.54 tokens/s is the worst rate measured (W1d, docs/v2/M5_DECISIONS.md 10.11: a fresh shared-cpu-2x sustained a 10.1% burn
-    # share after its burst). At that rate a 10,000-token upload embeds in 10,000 / 5.54 = 1,805 s, inside the ceiling. The
-    # derivation used to run the other way (the ceiling from a 16,000-token cap); at 5.54 tokens/s that cap needs 2,887 s,
-    # more than any ceiling the day rule allows at 40 uploads a day (86,400 / 40 = 2,160 s), so the cap moved and the ceiling
-    # stayed. A job whose own measured rate projects past the ceiling is stopped as soon as it is clear (``too_slow``,
-    # uploads/jobs.py), not run to it. The ceiling in proportion to the day:
-    #   2,100 x max_uploads_per_day (40) = 84,000 s <= 86,400 s (the embed ceilings of a day's uploads; see below).
+    # share after its burst). Priority sections embed first; past the guaranteed tokens only priority chunks continue (best
+    # effort), and a non-priority chunk stops the job with ``guaranteed``. The ceiling in proportion to the day:
+    #   3,600 s x upload_embed_jobs_per_day (23) = 82,800 s <= 86,400 s.
     # Production refuses a value under 600 s (a zero, a near-zero value or a unit slip), a ceiling whose product with
-    # max_uploads_per_day passes one day, and a ceiling that does not cover an upload_max_tokens above 10,000 at 5.54 tokens/s
-    # (_upload_embed_timeout_problems; a cap of 10,000 or less is not checked). It does NOT judge the margin of the ceiling over
-    # the cap beyond that rate; only the machine's share can (docs/RUNBOOK.md).
+    # upload_embed_jobs_per_day passes one day, and a ceiling that does not cover upload_guaranteed_embed_tokens at 5.54 tokens/s
+    # (_upload_embed_timeout_problems). It does NOT judge the margin of the ceiling over that figure beyond that rate; only the
+    # machine's share can (docs/RUNBOOK.md).
     upload_embed_timeout_s: int = 3600       # OD11: 60 min; a time-out leaves unfinished sections keyword-only (OD12)
     # At most this many uploads a day get an embedding job (OD11): 24 x 3,600 s = 86,400 s passes the strict day rule with zero
     # margin and the last-chunk overrun pushes a day over, so 23. Later uploads are keyword-only. max_uploads_per_day stays 40.
     upload_embed_jobs_per_day: int = 23
-    # Global. 40 x ~190 CPU-s stays under the shared-cpu-2x baseline: CPU-seconds per completed job do not change, but the
-    # slot's WALL time does. A job holds the one upload slot for its whole run, so 40 jobs that all ran to the embed ceiling hold it
-    # 40 x 2,100 s = 84,000 s = 23.3 h of embedding, about 25 h with each job's parse (up to 90 s) and last chunk (about 70 s):
-    # more than the day holds. The one-at-a-time slot absorbs that (a later upload is refused 429 "busy"), as when one visitor
-    # spends the whole cap today.
+    # Global, uploads of any kind a day (a later one is refused). A job holds the one upload slot only through parse, chunking
+    # and the keyword-ready write; its embedding then runs in the background queue, which only upload_embed_jobs_per_day bounds.
+    # 40 x ~190 CPU-s stays under the shared-cpu-2x baseline.
     max_uploads_per_day: int = 40
     workspace_create_per_day: int = 3         # per client IP
     uploads_per_hour: int = 10                # per client IP
@@ -534,10 +531,10 @@ class Settings(BaseSettings):
 
     def _upload_embed_timeout_problems(self) -> list[str]:
         """The embed ceiling (docs/specs/upload-embed-timeout.md requirement 5): a floor that stops a zero, a near-zero value
-        and a unit slip, then its product with the daily upload count within one day, then (docs/specs/upload-cap-and-abort.md
-        requirement 1) cover for an upload token cap above 10,000 at the worst measured rate (5.54 tokens a second, a constant
+        and a unit slip, then its product with the daily embedding job count within one day, then (decision 009) cover for
+        upload_guaranteed_embed_tokens at the worst measured rate (5.54 tokens a second, a constant
         of this module, not a setting). Each text starts with the ceiling's name, which is how the pre-deploy check files a
-        problem (scripts/check_env_fly.py), so the product rule says in words that the daily upload count is part of the
+        problem (scripts/check_env_fly.py), so the product rule says in words that the daily embedding job count is part of the
         cause instead of naming it. No text prints a configured value (the 5.54 rate is the one number it states)."""
         if self.upload_embed_timeout_s < PRODUCTION_MIN_UPLOAD_EMBED_TIMEOUT_S:
             return [f"UPLOAD_EMBED_TIMEOUT_S must be at least {PRODUCTION_MIN_UPLOAD_EMBED_TIMEOUT_S} in production (a zero, a "

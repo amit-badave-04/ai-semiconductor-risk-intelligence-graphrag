@@ -1,5 +1,7 @@
 # Upload cap and projected-finish abort (after W1d; council 9)
 
+Status: SUPERSEDED by decision 009 and the M2 upload rework (2026-11-26); kept for history.
+
 Status: **APPROVED by the owner 2026-11-06** ("Approve council 9"). Path: full (upload input handling, the daily count in the
 state store). Amends `docs/specs/upload-embed-timeout.md`, whose 2,100 s ceiling and 40-a-day rule stay.
 Deploy (owner, 2026-11-07): held until the M5b I4 preview deploy, which ships this together with M5b I1; the live 1,200 s

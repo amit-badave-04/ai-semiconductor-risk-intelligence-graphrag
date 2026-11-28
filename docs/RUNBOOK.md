@@ -742,7 +742,8 @@ questions that cite them as `doc:` ids next to the filing evidence, and see what
 |---|---|---|
 | `UPLOADS_ENABLED` | every workspace route and workspace ask; off = 503 | `true` (`fly.toml [env]`) |
 | `WORKSPACE_TTL_HOURS` | a workspace and everything in it is deleted after this | `24` |
-| `UPLOAD_MAX_PAGES` / `UPLOAD_MAX_TOKENS` | per version (the embed ceiling sets the token cap; see below and docs/specs/upload-cap-and-abort.md) | `30` / `10000` |
+| `UPLOAD_MAX_PAGES` / `UPLOAD_MAX_TOKENS` | per version: pages after parsing; whole text accepted and keyword-searchable (decision 009) | `30` / `160000` |
+| `UPLOAD_GUARANTEED_EMBED_TOKENS` / `UPLOAD_EMBED_JOBS_PER_DAY` | embedded tokens guaranteed per document (checked against the embed ceiling at 5.54 tokens/s) / uploads a day that get an embedding job (later ones stay keyword-only) | `19900` / `23` (code defaults) |
 | `UPLOAD_MAX_WORKSPACE_TOKENS` / `MAX_UPLOADS_PER_DAY` | embedding budget per workspace / uploads per day, all visitors | `48000` / `40` |
 | `UPLOAD_MIN_MEM_AVAILABLE_KB` | a NEW upload is refused while the machine's `MemAvailable` is below this (kB); 0 = off, outside production only | `1250000` (code default; production accepts 500000 to 2000000) |
 
@@ -763,52 +764,42 @@ questions that cite them as `doc:` ids next to the filing evidence, and see what
   is too high; `mem_available_kb` falling toward the threshold between refusals is the OOM warning the line exists for. To
   change the threshold set `UPLOAD_MIN_MEM_AVAILABLE_KB` in `fly.toml [env]` and redeploy; the lowest value production
   accepts is 500000, and 0 (off) is refused there.
-- **Embed ceiling** (`UPLOAD_EMBED_TIMEOUT_S`, docs/specs/upload-embed-timeout.md): the wall budget of one job's embedding
-  loop, **2,100 s** (the code default; `fly.toml` sets none), checked after each chunk and only while chunks remain, from the
-  start of the loop: a job that has embedded its last chunk is never failed. A stop ends the job `failed`, code `timeout`
-  ("processing took too long and was stopped"), with nothing stored and the slot released. Derivation: a shared-cpu-2x is
-  throttled to a sustained share of one core once its burst is spent, and W1d measured the worst rate, 5.54 tokens/s. Since
-  docs/specs/upload-cap-and-abort.md the derivation runs from the ceiling: the 2,100 s ceiling stays (and the 40-a-day rule:
-  2,100 x 40 = 84,000 s <= 86,400 s) and `UPLOAD_MAX_TOKENS` is sized from it, 2,100 x 5.54 = 11,634 >= 10,000, so a
-  10,000-token upload embeds in about 1,805 s at the worst measured rate. (At 5.54 tokens/s the old 16,000-token cap needs
-  2,887 s, more than any ceiling 40 a day allows.) Production
-  refuses a value under 600 s (a zero or a unit slip), one whose product with `MAX_UPLOADS_PER_DAY` passes 86,400 s (2,160 s
-  at 40 a day), and one that does not cover a token cap above 10,000 at the worst rate (a `UPLOAD_MAX_TOKENS` above 10,000
-  needs `UPLOAD_EMBED_TIMEOUT_S` x 5.54 to reach it: at 2,100 s a cap above 11,634 is refused; a cap of 10,000 or less is not
-  checked by this rule); each refusal names only
-  `UPLOAD_EMBED_TIMEOUT_S` and says in words that the daily upload count or the cap is part of the cause. **The validator does
-  not judge any other margin**: a ceiling that covers the cap at 5.54 tokens/s boots even if a throttled machine is slower,
-  which is tuning, judged against the `upload stages` line below. A later cap raise needs a matching ceiling and its own
-  evidence. The interrupted-job sweeper's age follows it (90 + ceiling + 600 =
-  2,790 s). To change it set `UPLOAD_EMBED_TIMEOUT_S` in `fly.toml [env]` and redeploy; a higher ceiling also lengthens how long
-  one job can hold the one upload slot. **Projected-finish abort** (`too_slow`): after each embedded chunk, once at least three
-  chunks and 2 x `upload_max_chunk_tokens` tokens (1,024 at the default 512) are embedded (a fixed per-call cost makes small
-  chunks look slow), the job projects its finish two ways from its own measured rate only: token-weighted,
-  `elapsed_embed + remaining_tokens / (embedded_tokens / elapsed_embed)`, and chunk-weighted, `elapsed_embed + remaining_chunks /
-  (done_chunks / elapsed_embed)` (fresh chunks and tokens only, as the tokens already were). Only when BOTH are above the ceiling
-  (each strictly) does it stop at once: the smaller of the two cannot exceed the true finish when an embed costs a fixed amount per
-  call plus an amount per token, so a run of tiny chunks no longer aborts a job that would finish. A slow job this rule misses
-  still meets the ceiling `timeout`, which keeps the charge. It ends `failed` with code `too_slow` ("Uploads are
-  slow right now. Please try again in a few minutes, or upload a shorter PDF."), nothing stored, the slot released, and the
-  visitor's daily upload count is **given back once** (`store.release_daily_upload(day, job_id)`: idempotent per job, never
-  below zero, the day the upload was charged even if the job ends after midnight). A `timeout` and every other failure keep
-  the charge; the per-address 10-an-hour window is never refunded. The client sees the fixed text only, no rate or projection;
-  the log line `upload refund job_id=<id> refunded=<True|False>` records the give-back (False: already given back or the day
-  had nothing to give). **Reading the `upload stages` line** (`flyctl logs -a semigraph`, one INFO line for
-  every job that got past the parse stage, `ready` or any failure after it; none for a parse failure, `too_many_pages`,
-  `too_many_tokens` or the page-quota refusal): `upload stages ws_hash=<h> job_id=<id> parse_s=<s> chunk_s=<s> embed_s=<s>
-  compare_s=<s> index_s=<s> chunks=<n> fresh=<n> done=<n> tokens=<n> projected_s=<s> aborted=too_slow cpu_usage_usec_start=<n>
-  cpu_nr_throttled_start=<n> cpu_throttled_usec_start=<n> cpu_usage_usec_end=<n> cpu_nr_throttled_end=<n> cpu_throttled_usec_end=<n>`,
-  a stage the job never reached left out. `projected_s` is the last projection of the abort rule, the SMALLER of the token-weighted and chunk-weighted projections, which
-  is the one that decides (absent until three chunks and 1,024 tokens are embedded),
-  `aborted=too_slow` is present only when it fired; the `cpu_*` fields are the cgroup counters read from
+- **Embed queue and ceiling** (`UPLOAD_EMBED_TIMEOUT_S`, `uploads/embed_queue.py`, decision 009, docs/specs/upload-embed-timeout.md):
+  an upload is accepted whole (up to `UPLOAD_MAX_TOKENS`, 160,000) and is keyword-searchable as soon as the `keyword_ready`
+  event is sent; the job then releases the one upload slot. Its vectors are made afterwards by one background worker (first in,
+  first out, lowered OS priority, paused while another upload parses; the paused time does not count against the ceiling),
+  priority sections first. Nothing here fails an upload: a stop leaves the unfinished chunks **keyword-only** and the job ends
+  `ready` with `stopped=<reason>`. `UPLOAD_EMBED_TIMEOUT_S` is **3600 s** (the code default; `fly.toml` sets none), checked
+  before each chunk, so a job that has embedded its last chunk is never stopped. Stop reasons: `timeout` (the ceiling),
+  `budget` (the workspace's `UPLOAD_MAX_WORKSPACE_TOKENS`), `guaranteed` (a non-priority chunk past
+  `UPLOAD_GUARANTEED_EMBED_TOKENS` embedded tokens; priority sections continue best-effort up to the ceiling), `cancelled`,
+  `superseded` (a newer version replaced the chunk), `embed_error` and `daily_limit` (the day's `UPLOAD_EMBED_JOBS_PER_DAY`
+  embedding jobs are used up; the upload stays keyword-only). A server restart is not a stop: pending chunks are requeued at the
+  next start. **What the client sees:** the `ready` event carries `embedded_chunks`, `keyword_only_chunks`, `stopped` (null when
+  every chunk got a vector) and `search` (`keyword_semantic`, or `keyword_only` when no chunk was embedded); a keyword-only
+  document is still searched and cited, only without vector matching. Derivation: a shared-cpu-2x is throttled to a sustained
+  share of one core once its burst is spent, and W1d measured the worst rate, 5.54 tokens/s. The guaranteed figure is sized
+  from the ceiling, 3,600 x 5.54 = 19,944, set to **19,900** tokens; the day rule is 3,600 x 23 jobs = 82,800 s <= 86,400 s (a
+  24th job would leave no margin for a last chunk's overrun). Production refuses a ceiling under 600 s (a zero or a unit slip),
+  one whose product with `UPLOAD_EMBED_JOBS_PER_DAY` passes 86,400 s, and one that does not cover
+  `UPLOAD_GUARANTEED_EMBED_TOKENS` at 5.54 tokens/s; each refusal names only `UPLOAD_EMBED_TIMEOUT_S` and says in words that the
+  job count or the guaranteed figure is part of the cause. **The validator does not judge any other margin**: a ceiling that
+  covers the figure at 5.54 tokens/s boots even if a throttled machine is slower, which is tuning, judged against the
+  `upload stages` lines below. The interrupted-job sweeper's age follows the ceiling (90 + ceiling + 600 = 4,290 s). To change
+  it set `UPLOAD_EMBED_TIMEOUT_S` in `fly.toml [env]` and redeploy. **Reading the `upload stages` lines**
+  (`flyctl logs -a semigraph`, INFO, `ws_hash` and numbers only): a job that got past the parse stage writes one from the
+  upload job, when it ends or hands off to the queue: `upload stages ws_hash=<h> job_id=<id> parse_s=<s> chunk_s=<s> compare_s=<s>
+  index_s=<s> chunks=<n> fresh=<n> tokens=<n>`; and one from the embed queue when its embedding ends, whatever stopped it:
+  `upload stages ws_hash=<h> job_id=<id> embed_s=<s> fresh=<n> done=<n> tokens=<n> cpu_usage_usec_start=<n>
+  cpu_nr_throttled_start=<n> cpu_throttled_usec_start=<n> cpu_usage_usec_end=<n> cpu_nr_throttled_end=<n> cpu_throttled_usec_end=<n>`.
+  A stage a job never reached is left out (none at all for a parse failure, `too_many_pages`, `too_many_tokens` or the page-quota
+  refusal). `fresh` is the chunks to embed (not reused), `done` how many were embedded when the loop ended (`done` below `fresh` is
+  a stop inside the loop; the stop reason is on the `ready` event, not in the log line), `tokens` the PLANNED freshly embedded
+  tokens, so it overstates a stopped job: compute the sustained rate from a job with `done` = `fresh` only, `tokens` / `embed_s`
+  (tokens a second), and compare it with the 5.54 tokens/s W1d measured as the worst rate (the same rate as W1d's 10.1% burn
+  share, which is measured differently and is not comparable to this line). The `cpu_*` fields are the cgroup counters read from
   `/sys/fs/cgroup/cpu.stat` at the embed's start and end (microseconds and counts; `nr_throttled` and `throttled_usec` rising
-  between the two show the machine's CPU throttle), each left out when the kernel does not offer it, never guessed. `fresh` is the
-  chunks to embed (not reused), `done` how many were embedded when the loop ended: `done` below `fresh` is a stop inside the
-  loop, and the `upload job failed ... job_id=<id> code=<code>` line with the same `job_id` names the exit. `tokens` is the
-  PLANNED freshly embedded tokens, also on a `timeout` or `too_slow`, so compute the sustained share from a `ready` line only:
-  `tokens` / `embed_s` (tokens a second), and compare it with the 5.54 tokens/s W1d measured as the worst rate that the cap was
-  sized for (the same rate as W1d's 10.1% burn share, which is measured differently and is not comparable to this line). Nothing here reaches a client.
+  between the two show the machine's CPU throttle), each left out when the kernel does not offer it, never guessed.
 - **Isolation:** workspace data lives only in `User*` nodes keyed by `workspace_id`; the token is shown once and only its
   sha256 is stored; an unknown workspace and a wrong token both answer 404. Workspace answers are never cached, never use the
   agent, and are logged as counts only; the access log shows `<ws:hash>`.
@@ -873,14 +864,6 @@ flyctl ssh console -a semigraph -C "setpriv --reuid app --regid app --clear-grou
 It prints one PASS, SKIP or FAIL line per check and exits non-zero on a FAIL (in ci mode, the default, a SKIP is a FAIL); its list includes `no_node` (no Node in the runtime image),
 `api_runs_as_app` (the server runs as the serving user) and the dist ownership and path checks. The image job in CI runs this same
 command on the built image (`.github/workflows/image.yml`).
-
-**Upload aborts (`too_slow`).** Look for jobs the server stopped on projected time (`docs/security/accepted-risks.md`, UC-1):
-
-```
-flyctl logs -a semigraph | grep "code=too_slow"
-```
-
-In PowerShell: `flyctl logs -a semigraph | Select-String "code=too_slow"`. Each one refunded the visitor's daily upload count.
 
 **Rollback drill (D18).** Three deploys, no API spend; time each one and record them in `artifacts/m5b_rollback_drill.json`:
 
