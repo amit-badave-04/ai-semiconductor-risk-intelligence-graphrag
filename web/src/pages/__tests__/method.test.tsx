@@ -89,6 +89,18 @@ describe("Method & Evidence page", () => {
     expect(text.indexOf(lead)).toBeLessThan(text.indexOf(joined(copy.INTRO)));
   });
 
+  it("tells a first-time reader how the passages are found (council wording, owner-approved 2026-11-28)", () => {
+    const { container } = mount();
+    const text = (container.textContent ?? "").replace(/\s+/g, " ");
+    const line = "To find the passages it cites, the site uses hybrid search: it searches the filings by meaning and by exact keyword, narrows the results by company and filing period, and re-ranks the strongest candidates before the answer is written.";
+    expect(text).toContain(line);
+    expect(text.indexOf(line)).toBeLessThan(text.indexOf(joined(copy.INTRO)));
+    expect(screen.getByRole("region", { name: "Finding the passages" }).textContent).toContain(joined(copy.FINDING));
+    expect(joined(copy.FINDING)).toContain("the method and results are in the spec.");
+    expect(text).not.toMatch(/state of the art|state-of-the-art/i);
+    expect(joined(copy.FINDING)).not.toMatch(/\d\/\d|nDCG/);
+  });
+
   it("renders each pinned passage whole, in its own words", () => {
     const { container } = mount();
     const text = (container.textContent ?? "").replace(/\s+/g, " ");
@@ -130,11 +142,12 @@ describe("Method & Evidence page", () => {
     expect(external.map((a) => a.getAttribute("href"))).toEqual([
       "https://github.com/amit-badave-04/ai-semiconductor-risk-intelligence-graphrag/blob/v2/docs/v2/M1B_PLAN.md",
       "https://github.com/amit-badave-04/ai-semiconductor-risk-intelligence-graphrag/blob/v2/docs/v2/REVIEW_2026-09-26.md",
+      "https://github.com/amit-badave-04/ai-semiconductor-risk-intelligence-graphrag/blob/v2/docs/specs/m2-search.md",
     ]);
     for (const a of external) {
       expect(a.getAttribute("rel")?.split(" ").sort()).toEqual(["noopener", "noreferrer"]);
     }
-    expect(links).toHaveLength(3);
+    expect(links).toHaveLength(4);
     expect(container.querySelector("[src], [style], [onclick]")).toBeNull();
   });
 

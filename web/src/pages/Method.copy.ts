@@ -28,6 +28,14 @@ export const WITHDRAWN: readonly Segment[] = [
   { text: ")." },
 ];
 
+// The retrieval paragraph (council wording, owner-approved 2026-11-28; docs/specs/m2-search.md). No figures on the site: the
+// measured numbers are in the spec and the README. The heading is deck.method.findingHeading.
+export const FINDING: readonly Segment[] = [
+  { text: "Each question searches the filings in several ways at once: by meaning, by exact keywords, and by company and filing period. The ranked lists are merged, and a second model re-orders the leading candidates so the most relevant excerpts reach the answer. The design was chosen on a blind 60-question test against our earlier search; the method and results are in the " },
+  { href: "https://github.com/amit-badave-04/ai-semiconductor-risk-intelligence-graphrag/blob/v2/docs/specs/m2-search.md", text: "spec" },
+  { text: ". The citation and number checks are unchanged." },
+];
+
 // index.html:135 (the reliability note; the first segment is its lead, shown as the section heading)
 export const RELIABILITY: readonly Segment[] = [
   { bold: true, text: "How reliable are change claims?" },

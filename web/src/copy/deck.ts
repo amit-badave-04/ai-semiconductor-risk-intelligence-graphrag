@@ -243,7 +243,10 @@ export const deck = {
   method: {
     /** RD27: the newcomer's version first; INTRO (pages/Method.copy.ts) is the technical explanation that follows */
     lead: "Answers are written from passages of the companies' SEC filings, their reported figures and US government rules, and cite them, so you can open each source.",
+    /** The retrieval line (council wording, owner-approved 2026-11-28), shown right after the lead */
+    searchLine: "To find the passages it cites, the site uses hybrid search: it searches the filings by meaning and by exact keyword, narrows the results by company and filing period, and re-ranks the strongest candidates before the answer is written.",
     title: "Method & Evidence",
+    findingHeading: "Finding the passages",
     checksHeading: "What the checks mean",
     freshnessLink: "Freshness",
   },

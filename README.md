@@ -3,9 +3,10 @@
 [![tests](https://github.com/amit-badave-04/ai-semiconductor-risk-intelligence-graphrag/actions/workflows/tests.yml/badge.svg)](https://github.com/amit-badave-04/ai-semiconductor-risk-intelligence-graphrag/actions/workflows/tests.yml)
 
 A production-deployed **GraphRAG** system over SEC filings and US export-control rules for the AI
-semiconductor supply chain. It ingests 10-K / 10-Q / 20-F filings and XBRL facts for 14 keystone
-companies (Nvidia, AMD, Intel, Broadcom, Qualcomm, TSMC, ASML, Micron, Samsung, Apple, Microsoft,
-Amazon, Alphabet, Meta) plus BIS / Federal Register export-control announcements, builds a
+semiconductor supply chain. It ingests 10-K / 10-Q / 20-F filings and XBRL facts for 13 keystone
+companies that file with the SEC (Nvidia, AMD, Intel, Broadcom, Qualcomm, TSMC, ASML, Micron, Apple,
+Microsoft, Amazon, Alphabet, Meta; Samsung, which does not file with the SEC, is the 14th company in
+the graph) plus BIS / Federal Register export-control announcements, builds a
 **bitemporal Neo4j knowledge graph with provenance** — company relationships and risk disclosures
 are backed by verbatim filing excerpts, while the links from companies to export-control rules are
 keyword matches to *external* Federal Register rules, not statements the company made — and answers
@@ -18,7 +19,9 @@ check fails or the question is about change over time; bot-gated and capped per 
 chip opens the SEC excerpt, XBRL fact or Federal Register rule it points to. The owner parks the demo when
 it is not in use; if the page does not load, it is offline (see [Operations](#operations-start--stop)).
 
-> **Status (2026-09-30): v2, milestone M4 shipped.** Visitors can now bring their own documents: upload a PDF,
+> **Status (2026-11-28): v2: M2 hybrid retrieval and the opt-in Deep research agent (M3) are live.**
+>
+> **Earlier (2026-09-30): v2, milestone M4 shipped.** Visitors can now bring their own documents: upload a PDF,
 > Word (.docx), Markdown, HTML or text file into a private workspace, ask questions whose answers cite it next to the
 > SEC evidence, upload a newer version and see what changed, section by section, with answers that cite an outdated
 > version flagged. The service also checks EDGAR and the Federal Register on a schedule and shows how current
@@ -51,10 +54,7 @@ it is not in use; if the page does not load, it is offline (see [Operations](#op
   retrieved and that numbers match the retrieved context, shows unmatched numbers and bracketed
   pseudo-citations as warnings, and declines when the corpus lacks the facts. These checks do not
   prove that a sentence is supported by the passage it cites.
-- **Deep research (opt-in agent, M3)** — a small planning model adds a few extra graph lookups
-  (financial metrics, risk changes, company relationships) before the answer is written, shown live
-  as they run; the answer still goes through the same citation and grounding checks as every other
-  question, and a planner failure of any kind falls back to the direct retrieval with no visible error.
+- **Deep research (opt-in agent, M3)** — Deep research (optional): a small planning model runs a few extra graph lookups (financial figures, risk changes, company relationships) before the answer is written; it is slower, and the same citation and number checks apply. The lookups are shown live as they run, and a planner failure of any kind falls back to the direct retrieval with no visible error.
 - **Your own documents, versioned (M4)** — upload a PDF, Word (.docx), Markdown, HTML or text document into a
   private workspace and ask questions whose answers cite it (`doc:` chips) alongside filing passages, XBRL facts
   and BIS rules, through the same citation and number checks. Upload a newer version and the service compares the
@@ -78,8 +78,10 @@ Supply-chain and export-control questions are **relationship and time questions*
 whom, since when, under which rule, and did that risk survive into the latest annual report. Plain
 vector retrieval over filing text is weak at exactly this: it cannot follow chains that are never
 stated in one passage and has no notion of two filings' difference. `semigraph` answers from a graph in
-which relationships, risk items and XBRL metrics are first-class, and uses vector search only to pick
+which relationships, risk items and XBRL metrics are first-class, and uses hybrid search (by meaning and by keyword) only to pick
 supporting excerpts. The vector-only strategy remains selectable on the page as a comparison baseline.
+
+**Hybrid retrieval (M2, live).** Excerpts are found by four retrieval legs fused with reciprocal rank fusion: dense vector search, BM25 keyword search, and company and filing-period filters. A local MiniLM cross-encoder then re-ranks up to 25 candidates (192 tokens per pair in the served build), with no added cost per answer. On M2-Bench, a blind, pre-registered 60-question test split run once, the fused-and-reranked design at the 384-token evaluation setting put a supporting excerpt in the top 8 for 40/60 questions, against 12/60 for the previous retrieval (nDCG@10 0.165 → 0.467), and raised correct answers from 13/55 to 37/55, with citation validity 1.0 in both arms. The served 192-token setting was selected on the development split. On the 60-question regression benchmark it scores 41/41 mechanical checks and citation validity 1.0. Method, pre-registration and full results: `docs/specs/m2-search.md`.
 
 ## Results
 
@@ -162,7 +164,7 @@ flowchart TB
 
     subgraph Service["Web service (FastAPI on Fly.io)"]
         GUARD["Gates: Turnstile · windows · daily ceiling · kill switch · cache"]
-        RET["Hybrid retrieval<br/>edges + XBRL + active risks + risk changes + excerpts"]
+        RET["Graph retrieval<br/>edges + XBRL + active risks + risk changes + hybrid-searched excerpts"]
         LLM["GPT-6 Luna draft, checked;<br/>Claude Sonnet 5 escalation"]
     end
 
@@ -199,7 +201,15 @@ sequenceDiagram
     else live question
         API->>API: kill switch, daily ceiling, Turnstile, per-address window, concurrency slot
         API->>ONNX: embed the question (query instruction, 1024-dim)
-        API->>DB: relation subgraph (2 hops), XBRL metrics, active risks (vector), risk changes (text-verified items, aligned across annual filings), scoped excerpts (vector)
+        API->>DB: relation subgraph (2 hops), XBRL metrics, active risks (vector), risk changes (text-verified items, aligned across annual filings)
+        API->>DB: excerpt leg: vector search with company and filing-period filters
+        API->>API: excerpt leg: BM25 keyword search (in-process index)
+        API->>DB: keyword hits fetched by id
+        API->>API: fuse the legs (reciprocal rank fusion), then re-rank up to 25 candidates (MiniLM cross-encoder, skipped past a time guard)
+        opt Deep research (opt-in)
+            API->>LLM: planner picks lookups
+            API->>DB: agent lookups (financial figures, risk changes, relationships)
+        end
         API-->>UI: retrieval event (anchors, counts)
         API->>LLM: prompt with six context blocks (12-21k tokens), streamed
         LLM-->>UI: delta events, token by token
@@ -273,7 +283,7 @@ An independent review of the service diff found three real defects before launch
 client-IP header, ledger writes before any gate, spend lost on mid-stream failure); all were fixed
 and are covered by tests. Decisions with their measurements: [adr/0001-production-stack.md](adr/0001-production-stack.md).
 
-Measured on v1 (Sonnet-only): a live hybrid answer streams in 15–20 s and costs $0.035–0.056
+Measured on v1 (Sonnet-only): a live graph-retrieval answer (v1) streams in 15–20 s and costs $0.035–0.056
 (12–21k prompt tokens); cached answers return in 0.2–0.3 s. Measured on the v1.2 answering path (benchmark,
 local): about $0.0067 per answer on average and 6 s, because a cheap draft is checked before it is shown (the
 first token appears after generation, not during it). The API machine stays warm while online
@@ -354,8 +364,8 @@ configuration, API, CLI, module map, design rules): [src/semigraph/README.md](sr
 
 ## Scope
 
-14 keystone AI-semiconductor companies (Nvidia, AMD, Intel, Broadcom, Qualcomm, TSMC, ASML, Micron,
-Samsung, Apple, Microsoft, Amazon, Alphabet, Meta), 74 filings — latest annual reports plus the
+13 keystone AI-semiconductor companies that file with the SEC (Nvidia, AMD, Intel, Broadcom, Qualcomm, TSMC, ASML, Micron,
+Apple, Microsoft, Amazon, Alphabet, Meta; Samsung is the 14th company in the graph, without SEC filings), 74 filings — latest annual reports plus the
 risk-factor history and latest quarterlies — and every BIS / Federal Register export-control rule
 currently in effect. Scope, cost controls and every design decision, with its measurement, are in
 [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md) and [adr/0001-production-stack.md](adr/0001-production-stack.md).
@@ -405,11 +415,9 @@ data/                 git-ignored data lake (raw, interim, processed) — rebuil
 
 1. **M1b — shipped.** A text-grounded temporal layer and a source-text-grounded evaluation instrument;
    see [docs/v2/M1B_PLAN.md](docs/v2/M1B_PLAN.md).
-2. **M3 — shipped.** A thin, opt-in retrieval-planning agent that adds bounded, read-only lookups (financial
-   metrics, risk changes, relationships) in front of the same cited, checked answer path, cleared for
-   production on a live evaluation against the fixed retrieval path; see [docs/v2/M3_AGENT_PLAN.md](docs/v2/M3_AGENT_PLAN.md).
-3. **M4 — shipped.** Private, versioned document workspaces with cited answers, what-changed reports and stale
+2. **M2 — shipped:** hybrid retrieval (BM25 / vector fusion with a cross-encoder reranker).
+3. **M3 — live.** An opt-in retrieval-planning agent (Deep research) that adds a few extra graph lookups before the answer is written; see [docs/v2/M3_AGENT_PLAN.md](docs/v2/M3_AGENT_PLAN.md).
+4. **M4 — shipped.** Private, versioned document workspaces with cited answers, what-changed reports and stale
    citations flagged; a scheduled freshness check against EDGAR and the Federal Register; company dossier and
    risk-change data endpoints; see [docs/v2/M4_PLAN.md](docs/v2/M4_PLAN.md).
-4. **M5 — a new frontend and a scaled serving layer.**
-5. **M2 — reranker, adaptive k and a BM25 / vector fusion channel** to sharpen retrieval further.
+5. **M5 — a new frontend and a scaled serving layer.**

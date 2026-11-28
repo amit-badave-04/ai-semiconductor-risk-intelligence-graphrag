@@ -4,7 +4,7 @@ import { PageHeading } from "@/components/Layout";
 import { deck } from "@/copy/deck";
 import { METHOD_SECTION_IDS } from "@/lib/sectionHash";
 import { useSectionFocus } from "./useSectionFocus";
-import { CHECKS_HINT, INTRO, RELIABILITY, type Segment, WITHDRAWN } from "./Method.copy";
+import { CHECKS_HINT, FINDING, INTRO, RELIABILITY, type Segment, WITHDRAWN } from "./Method.copy";
 
 // D7 (docs/specs/m5b-frontend.md): the Method & Evidence page. The sentences are the pinned copy of Method.copy.ts; this file
 // adds only the two section headings (listed in the handoff for the owner's review): the withdrawn-accuracy notice is an
@@ -47,6 +47,7 @@ export function Method() {
     <>
       <PageHeading title={deck.method.title} />
       <p className="mb-4 max-w-[75ch] text-lg">{deck.method.lead}</p>
+      <p className="mb-4 max-w-[75ch]">{deck.method.searchLine}</p>
       <p className="mb-8 max-w-[75ch]">
         <Runs segments={INTRO} />
       </p>
@@ -61,6 +62,11 @@ export function Method() {
           {deck.method.freshnessLink}
         </Link>
       </p>
+      <Section id="method-finding" title={deck.method.findingHeading}>
+        <p className="max-w-[75ch]">
+          <Runs segments={FINDING} />
+        </p>
+      </Section>
       <Section id="method-checks" title={deck.method.checksHeading}>
         <p className="max-w-[75ch]">{CHECKS_HINT}</p>
       </Section>
